@@ -1,5 +1,7 @@
 # chaseohlson3d
 
+[![Animated demo of Chase and Bean bouncing around while a fact breaks into pixelated fire](docs/homepage-demo.gif)](https://www.chaseohlson.com/)
+
 A full-page playroom for Bean and Chase. Effect UI owns the controls and facts. Three.js renders the figurines, and the court runs the bounces and letter particles.
 
 Run `npm ci` and `npm run dev`. Use `npm run build` for the prerendered site or `npm run preview` to open that build locally. The Effect UI inspector is included in development.
