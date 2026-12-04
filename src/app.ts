@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect';
-import { Command, Component, UiSchema } from 'effect/ui';
+import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { CourtSettings, FactCue, Figurine, factText, isSongFact } from './facts.ts';
 import { MovePanel } from './controls/panel.ts';
@@ -10,6 +10,7 @@ const Model = Schema.Struct({
   cue: Schema.NullOr(FactCue),
   revision: Schema.Natural,
   musicRevision: Schema.NullOr(Schema.Natural),
+  pendingMusic: Schema.NullOr(FactCue),
   chaseFacts: Schema.Natural,
   beanFacts: Schema.Natural,
   announcement: Schema.String,
@@ -21,6 +22,7 @@ const Message = UiSchema.TaggedEnum({
   Failed: {},
   ToggledPause: {},
   Picked: { figurine: Figurine },
+  MusicAvailabilityChanged: { revision: Schema.Natural, available: Schema.Boolean },
   FactCleared: { revision: Schema.Natural },
 });
 
@@ -31,6 +33,13 @@ const LoadCourt = Command.make('LoadCourt', {}, () =>
       onFailure: () => Message.Failed(),
     }),
   ),
+);
+
+const ReportMusicUnavailable = Mount.make(
+  'ReportMusicUnavailable',
+  { args: { revision: Schema.Natural } },
+  (_, { revision }) =>
+    Effect.succeed(Message.MusicAvailabilityChanged({ revision, available: false })),
 );
 
 const Music = Component.lazy('Music', () =>
@@ -55,6 +64,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
     cue: null,
     revision: 0,
     musicRevision: null,
+    pendingMusic: null,
     chaseFacts: 0,
     beanFacts: 0,
     announcement: '',
@@ -81,12 +91,46 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         index: figurine === 'bean' ? $.model.beanFacts : $.model.chaseFacts,
         revision: $.model.revision + 1,
       };
+      if (isSongFact(cue)) {
+        return $.evolve({
+          revision: cue.revision,
+          chaseFacts: $.model.chaseFacts + 1,
+          musicRevision: cue.revision,
+          pendingMusic: cue,
+        });
+      }
       return $.evolve({
         cue,
         revision: cue.revision,
-        musicRevision: isSongFact(cue) ? cue.revision : $.model.musicRevision,
+        musicRevision: $.model.pendingMusic ? null : $.model.musicRevision,
+        pendingMusic: null,
         beanFacts: $.model.beanFacts + Number(figurine === 'bean'),
         chaseFacts: $.model.chaseFacts + Number(figurine === 'chase'),
+        announcement: factText(cue),
+      });
+    },
+    MusicAvailabilityChanged: ($, { revision, available }) => {
+      if ($.model.musicRevision !== revision) return $.model;
+      const pending = $.model.pendingMusic;
+      if (available) {
+        return pending
+          ? $.evolve({ cue: pending, pendingMusic: null, announcement: factText(pending) })
+          : $.model;
+      }
+      if (!pending && $.model.cue?.revision !== revision) {
+        return $.evolve({ musicRevision: null });
+      }
+      const cue = {
+        figurine: 'chase' as const,
+        index: $.model.chaseFacts,
+        revision: $.model.revision + 1,
+      };
+      return $.evolve({
+        cue,
+        revision: cue.revision,
+        chaseFacts: cue.index + 1,
+        pendingMusic: null,
+        musicRevision: null,
         announcement: factText(cue),
       });
     },
@@ -101,6 +145,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
     ),
   ],
   view: (h, model) => {
+    const { musicRevision } = model;
     const factButton = (figurine: typeof Figurine.Type, label: string) =>
       h.button
         .class('glass-control fact')
@@ -139,21 +184,19 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
             .on('click', Message.ToggledPause())
             .children(h.span.attr('aria-hidden', 'true').children(model.paused ? '▶' : 'Ⅱ')),
         ),
-      model.musicRevision !== null &&
+      musicRevision !== null &&
         Music(h, {
-          key: String(model.musicRevision),
+          key: String(musicRevision),
           fallback: (result) =>
-            h.aside
-              .class('tray music-tray')
-              .attr('aria-label', 'Spotify controls')
-              .children(
-                h.p
-                  .class('music-message')
-                  .attr('role', 'status')
-                  .children(
-                    result._tag === 'Failure' ? 'Couldn’t load Spotify' : 'Loading Spotify…',
-                  ),
-              ),
+            result._tag === 'Failure'
+              ? h.span
+                  .attr('hidden', '')
+                  .onMount(ReportMusicUnavailable({ revision: musicRevision }))
+              : h.text(''),
+          onEmit: {
+            AvailabilityChanged: ({ available }) =>
+              Message.MusicAvailabilityChanged({ revision: musicRevision, available }),
+          },
         }),
       h.p.class('sr-only').attr('role', 'status').children(model.announcement),
     );

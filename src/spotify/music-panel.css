@@ -3,15 +3,11 @@
   inset-block-start: max(14px, env(safe-area-inset-top, 0px));
 }
 .music-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.music-row.has-track {
   display: grid;
   grid-template-columns: max-content minmax(0, auto) repeat(3, var(--tray-icon-size));
   min-inline-size: min(280px, calc(100vw - 30px));
-  column-gap: 3px;
+  align-items: center;
+  gap: 5px 3px;
 }
 .track-info {
   display: flex;
@@ -56,13 +52,6 @@
   flex: 0 0 auto;
   background: #262626;
   mask: url('../../assets/icons/spotify-mark.svg') center / contain no-repeat;
-}
-.music-message {
-  margin: 0 8px;
-  font-size: 13px;
-}
-.music-tray .retry {
-  color: #303030;
 }
 .music-tray .shuffle img {
   display: block;

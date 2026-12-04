@@ -27,6 +27,10 @@ For local development, copy `.env.example` to `.env.local` and fill in the Spoti
 
 On Vercel, import the repository with the Vite preset and set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` as server-side environment variables. Add them to the Preview environment as well if preview deployments should load Spotify. The `/api/spotify` route is a Vercel Function and the frontend is served from `dist`.
 
+The Chase fact rotation shows the Spotify fact once recent tracks load. If the request fails or returns no tracks, the rotation moves to the next fact.
+
+The server exchanges `SPOTIFY_REFRESH_TOKEN` for a short-lived access token automatically. When Spotify rejects the refresh token with `invalid_grant`, authorize the same Spotify app again using the [Authorization Code flow](https://developer.spotify.com/documentation/web-api/tutorials/code-flow), an exact registered redirect URI, and the `user-read-recently-played` scope. Exchange the authorization code for a new refresh token, replace `SPOTIFY_REFRESH_TOKEN` in Vercel Production and Preview, then redeploy. Update the ignored `.env.local` and restart Vite if you use Spotify locally.
+
 ## Google Analytics
 
 Set `GOOGLE_ANALYTICS_ID` to the GA4 measurement ID before building the site. On Vercel, set it for Production and redeploy. Builds without a measurement ID omit the Google tag.

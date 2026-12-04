@@ -30,6 +30,10 @@ export class RecentTracks extends Query.Service<RecentTracks>()('Spotify/RecentT
         decodeSpotifyResponse(body).pipe(Effect.mapError(() => 'InvalidResponse' as const)),
       ),
       Effect.map(({ recent }) => recent),
+      Effect.timeoutOrElse({
+        duration: '5 seconds',
+        orElse: () => Effect.fail('RequestFailed' as const),
+      }),
     ),
   );
 }

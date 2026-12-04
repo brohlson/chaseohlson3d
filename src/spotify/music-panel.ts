@@ -14,9 +14,13 @@ const Model = Schema.Struct({
 
 const Message = UiSchema.TaggedEnum({
   PlaybackLoaded: {},
-  Retried: {},
+  HistorySettled: { available: Schema.Boolean },
   Shuffle: {},
   Shuffled: { roll: Schema.Number },
+});
+
+const Events = UiSchema.TaggedEnum({
+  AvailabilityChanged: { available: Schema.Boolean },
 });
 
 const LoadPlayback = Command.make('LoadPlayback', {}, () =>
@@ -26,10 +30,6 @@ const LoadPlayback = Command.make('LoadPlayback', {}, () =>
       onFailure: () => Component.noop,
     }),
   ),
-);
-
-const RefreshTracks = Command.make('RefreshTracks', {}, () =>
-  RecentTracks.invalidate({}).pipe(Effect.as(Component.noop)),
 );
 
 const ShuffleRecent = Command.make('ShuffleRecent', {}, () =>
@@ -49,13 +49,25 @@ const MusicPanel = Html.component({
   name: 'Music',
   model: Model,
   message: Message,
-  queries: { history: { query: RecentTracks, args: () => ({}) } },
+  events: Events,
+  queries: {
+    history: {
+      query: RecentTracks,
+      args: () => ({}),
+      onChange: (history) => {
+        if (AsyncResult.isWaiting(history) || AsyncResult.isInitial(history)) return;
+        return Message.HistorySettled({
+          available: AsyncResult.isSuccess(history) && history.value.length > 0,
+        });
+      },
+    },
+  },
 }).make({
   init: ($) =>
     $.set({ playbackReady: false, selectedSong: null, played: [] }).run(LoadPlayback.make()),
   update: {
     PlaybackLoaded: ($) => $.evolve({ playbackReady: true }),
-    Retried: ($) => $.evolve({}).run(RefreshTracks.make()),
+    HistorySettled: ($, { available }) => $.emit(Events.AvailabilityChanged({ available })),
     Shuffle: ($) => $.evolve({}).run(ShuffleRecent.make()),
     Shuffled: ($, { roll }) => {
       const tracks = AsyncResult.getOrElse($.queries.history, () => []);
@@ -72,64 +84,51 @@ const MusicPanel = Html.component({
     },
   },
   view: (h, model) => {
-    const history = h.queries.history;
-    const tracks = AsyncResult.getOrElse(history, () => []);
+    const tracks = AsyncResult.getOrElse(h.queries.history, () => []);
     const track = currentTrack(tracks, model.selectedSong);
-    const loading = AsyncResult.isWaiting(history) || AsyncResult.isInitial(history);
-    const status = loading
-      ? 'Loading Spotify…'
-      : AsyncResult.isFailure(history)
-        ? 'Couldn’t load Spotify'
-        : 'No recent Spotify tracks';
+    if (!track) return h.text('');
 
     return h.aside
       .class('tray music-tray')
       .attr('aria-label', 'Spotify controls')
       .onMount(MovePanel())
       .children(
-        h.div.class(track ? 'music-row has-track' : 'music-row').children(
+        h.div.class('music-row').children(
           h.span
             .class('tray-grip')
             .attr('tabindex', '0')
             .attr('role', 'group')
             .attr('aria-label', 'Move Spotify controls with arrow keys'),
-          track
-            ? h.div
-                .class('track-info')
-                .attr('title', track.artist ? track.title + ' — ' + track.artist : track.title)
+          h.div
+            .class('track-info')
+            .attr('title', track.artist ? track.title + ' — ' + track.artist : track.title)
+            .children(
+              track.albumImageUrl
+                ? h.img.class('track-art').attr('src', track.albumImageUrl).attr('alt', '')
+                : h.span.class('track-art').attr('aria-hidden', 'true'),
+              h.span
+                .class('track-text')
+                .attr('aria-live', 'polite')
                 .children(
-                  track.albumImageUrl
-                    ? h.img.class('track-art').attr('src', track.albumImageUrl).attr('alt', '')
-                    : h.span.class('track-art').attr('aria-hidden', 'true'),
-                  h.span
-                    .class('track-text')
-                    .attr('aria-live', 'polite')
-                    .children(
-                      h.span.class('track-title').children(track.title),
-                      track.artist && h.span.class('track-artist').children(track.artist),
-                    ),
-                )
-            : h.p.class('music-message').attr('role', 'status').children(status),
-          track &&
-            h.a
-              .class('glass-control icon-button')
-              .attr('href', track.songUrl)
-              .attr('target', '_blank')
-              .attr('rel', 'noopener noreferrer')
-              .attr('title', 'Open in Spotify')
-              .attr('aria-label', 'Open in Spotify')
-              .children(h.span.class('spotify-mark').attr('aria-hidden', 'true')),
-          track && model.playbackReady && Playback(h).songUrl(track.songUrl),
-          track &&
-            h.button
-              .class('glass-control icon-button shuffle')
-              .attr('aria-label', 'Shuffle recent tracks')
-              .disabled(tracks.length < 2)
-              .on('click', Message.Shuffle())
-              .children(h.img.attr('src', shuffleIcon).attr('alt', '')),
-          !track &&
-            !loading &&
-            h.button.class('glass-control retry').on('click', Message.Retried()).children('Retry'),
+                  h.span.class('track-title').children(track.title),
+                  track.artist && h.span.class('track-artist').children(track.artist),
+                ),
+            ),
+          h.a
+            .class('glass-control icon-button')
+            .attr('href', track.songUrl)
+            .attr('target', '_blank')
+            .attr('rel', 'noopener noreferrer')
+            .attr('title', 'Open in Spotify')
+            .attr('aria-label', 'Open in Spotify')
+            .children(h.span.class('spotify-mark').attr('aria-hidden', 'true')),
+          model.playbackReady && Playback(h).songUrl(track.songUrl),
+          h.button
+            .class('glass-control icon-button shuffle')
+            .attr('aria-label', 'Shuffle recent tracks')
+            .disabled(tracks.length < 2)
+            .on('click', Message.Shuffle())
+            .children(h.img.attr('src', shuffleIcon).attr('alt', '')),
         ),
       );
   },
