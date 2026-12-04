@@ -5,7 +5,8 @@ import { createFireSprites } from './pixel-fire.ts';
 const ink = { fill: '#141414', outline: '#080808' };
 const maxFragments = 1700;
 const settleAt = 1.06;
-const collideAt = settleAt + 0.27;
+const readingTime = 2;
+const collideAt = settleAt + readingTime;
 const landAt = 0.47;
 const blendAt = 0.32;
 
