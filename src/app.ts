@@ -187,6 +187,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
       musicRevision !== null &&
         Music(h, {
           key: String(musicRevision),
+          props: { revision: musicRevision },
           fallback: (result) =>
             result._tag === 'Failure'
               ? h.span

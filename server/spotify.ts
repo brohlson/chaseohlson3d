@@ -45,6 +45,7 @@ export async function getRecentTracks(env: SpotifyEnv): Promise<Response> {
       'https://api.spotify.com/v1/me/player/recently-played?limit=' + historyLimit,
       {
         headers: { Authorization: 'Bearer ' + token.access_token },
+        cache: 'no-store',
         signal: AbortSignal.timeout(fetchTimeout),
       },
     );
@@ -79,10 +80,7 @@ export async function getRecentTracks(env: SpotifyEnv): Promise<Response> {
       if (recent.size === historyLimit) break;
     }
 
-    return Response.json(
-      { recent: [...recent.values()] },
-      { headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60' } },
-    );
+    return Response.json({ recent: [...recent.values()] }, { headers: noCache });
   } catch {
     return upstreamError();
   }

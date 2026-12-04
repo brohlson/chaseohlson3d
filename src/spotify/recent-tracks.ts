@@ -13,14 +13,16 @@ const SpotifyResponse = Schema.fromJsonString(Schema.Struct({ recent: Schema.Arr
 const decodeSpotifyResponse = Schema.decodeUnknownEffect(SpotifyResponse);
 
 export class RecentTracks extends Query.Service<RecentTracks>()('Spotify/RecentTracks', {
+  args: { revision: Schema.Natural },
   success: Schema.Array(Track),
   error: Schema.Literals(['RequestFailed', 'InvalidResponse']),
-  staleTime: '1 minute',
+  staleTime: 0,
+  idleTimeToLive: 0,
 }) {
   static readonly layer = this.toLayer(() =>
     Effect.tryPromise({
       try: async (signal) => {
-        const response = await fetch('/api/spotify', { signal });
+        const response = await fetch('/api/spotify', { cache: 'no-store', signal });
         if (!response.ok) throw new Error('Spotify request failed');
         return response.text();
       },

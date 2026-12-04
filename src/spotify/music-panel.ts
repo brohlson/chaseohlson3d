@@ -47,13 +47,14 @@ function currentTrack(tracks: readonly Track[], selectedSong: string | null) {
 
 const MusicPanel = Html.component({
   name: 'Music',
+  props: Schema.Struct({ revision: Schema.Natural }),
   model: Model,
   message: Message,
   events: Events,
   queries: {
     history: {
       query: RecentTracks,
-      args: () => ({}),
+      args: ({ props }) => ({ revision: props.revision }),
       onChange: (history) => {
         if (AsyncResult.isWaiting(history) || AsyncResult.isInitial(history)) return;
         return Message.HistorySettled({
