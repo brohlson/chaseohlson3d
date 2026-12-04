@@ -36,3 +36,9 @@ The server exchanges `SPOTIFY_REFRESH_TOKEN` for a short-lived access token auto
 ## Google Analytics
 
 Set `GOOGLE_ANALYTICS_ID` to the GA4 measurement ID before building the site. On Vercel, set it for Production and redeploy. Builds without a measurement ID omit the Google tag.
+
+The [GA4 Realtime report](https://support.google.com/analytics/answer/9271392) shows these under **Event count by event name**:
+
+- `bean_fact_click` and `chase_fact_click` include `interaction_source` (`control_panel` or `figurine`).
+- `movement_play` and `movement_pause` measure presses on the scene controls.
+- `spotify_play`, `spotify_pause`, `spotify_shuffle`, and `spotify_open` measure presses on the music controls.

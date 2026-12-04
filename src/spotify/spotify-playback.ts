@@ -31,6 +31,7 @@ ${playbackStyles}</style>
     this.#fallback.rel = 'noopener noreferrer';
     this.#fallback.className = 'glass-control';
     this.#fallback.textContent = 'Open player in Spotify';
+    this.#fallback.addEventListener('click', () => this.#notifyAction('open'));
     this.#button.addEventListener('click', () => void this.#toggle());
   }
 
@@ -70,8 +71,13 @@ ${playbackStyles}</style>
     this.#embed.hidden = false;
   }
 
+  #notifyAction(action: 'play' | 'pause' | 'open') {
+    this.dispatchEvent(new CustomEvent('spotify-action', { detail: { action } }));
+  }
+
   async #toggle() {
     if (!this.#songUrl) return;
+    this.#notifyAction(this.#button.hasAttribute('data-active') ? 'pause' : 'play');
     if (this.#controller) {
       this.#controller.togglePlay();
       return;

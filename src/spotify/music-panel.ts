@@ -3,6 +3,7 @@ import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import shuffleIcon from '../../assets/icons/shuffle.svg?url';
+import { TrackInteraction } from '../analytics.ts';
 import { MovePanel } from '../controls/panel.ts';
 import { RecentTracks, type Track } from './recent-tracks.ts';
 
@@ -12,10 +13,13 @@ const Model = Schema.Struct({
   played: Schema.Array(Schema.String),
 });
 
+const SpotifyAction = Schema.Struct({ action: Schema.Literals(['play', 'pause', 'open']) });
+
 const Message = UiSchema.TaggedEnum({
   PlaybackLoaded: {},
   HistorySettled: { available: Schema.Boolean },
   Shuffle: {},
+  SpotifyAction: SpotifyAction.fields,
   Shuffled: { roll: Schema.Number },
 });
 
@@ -39,6 +43,7 @@ const ShuffleRecent = Command.make('ShuffleRecent', {}, () =>
 const Playback = Html.customElement({
   tag: 'spotify-playback',
   properties: { songUrl: Schema.String },
+  events: { 'spotify-action': SpotifyAction },
 });
 
 function currentTrack(tracks: readonly Track[], selectedSong: string | null) {
@@ -69,7 +74,8 @@ const MusicPanel = Html.component({
   update: {
     PlaybackLoaded: ($) => $.evolve({ playbackReady: true }),
     HistorySettled: ($, { available }) => $.emit(Events.AvailabilityChanged({ available })),
-    Shuffle: ($) => $.evolve({}).run(ShuffleRecent.make()),
+    Shuffle: ($) => $.run(ShuffleRecent.make(), TrackInteraction.make({ name: 'spotify_shuffle' })),
+    SpotifyAction: ($, { action }) => $.run(TrackInteraction.make({ name: `spotify_${action}` })),
     Shuffled: ($, { roll }) => {
       const tracks = AsyncResult.getOrElse($.queries.history, () => []);
       const current = currentTrack(tracks, $.model.selectedSong);
@@ -122,8 +128,12 @@ const MusicPanel = Html.component({
             .attr('rel', 'noopener noreferrer')
             .attr('title', 'Open in Spotify')
             .attr('aria-label', 'Open in Spotify')
+            .on('click', Message.SpotifyAction({ action: 'open' }))
             .children(h.span.class('spotify-mark').attr('aria-hidden', 'true')),
-          model.playbackReady && Playback(h).songUrl(track.songUrl),
+          model.playbackReady &&
+            Playback(h)
+              .songUrl(track.songUrl)
+              .on('spotify-action', (detail) => Message.SpotifyAction(detail)),
           h.button
             .class('glass-control icon-button shuffle')
             .attr('aria-label', 'Shuffle recent tracks')

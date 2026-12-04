@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
+import { FactSource, TrackInteraction } from './analytics.ts';
 import { CourtSettings, FactCue, Figurine, factText, isSongFact } from './facts.ts';
 import { MovePanel } from './controls/panel.ts';
 
@@ -21,7 +22,7 @@ const Message = UiSchema.TaggedEnum({
   Loaded: {},
   Failed: {},
   ToggledPause: {},
-  Picked: { figurine: Figurine },
+  Picked: { figurine: Figurine, source: FactSource },
   MusicAvailabilityChanged: { revision: Schema.Natural, available: Schema.Boolean },
   FactCleared: { revision: Schema.Natural },
 });
@@ -84,8 +85,12 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
       $.evolve({
         paused: !$.model.paused,
         announcement: $.model.paused ? 'Movement is playing.' : 'Movement is paused.',
-      }),
-    Picked: ($, { figurine }) => {
+      }).run(TrackInteraction.make({ name: $.model.paused ? 'movement_play' : 'movement_pause' })),
+    Picked: ($, { figurine, source }) => {
+      const track = TrackInteraction.make({
+        name: `${figurine}_fact_click`,
+        interactionSource: source,
+      });
       const cue = {
         figurine,
         index: figurine === 'bean' ? $.model.beanFacts : $.model.chaseFacts,
@@ -97,7 +102,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
           chaseFacts: $.model.chaseFacts + 1,
           musicRevision: cue.revision,
           pendingMusic: cue,
-        });
+        }).run(track);
       }
       return $.evolve({
         cue,
@@ -107,7 +112,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         beanFacts: $.model.beanFacts + Number(figurine === 'bean'),
         chaseFacts: $.model.chaseFacts + Number(figurine === 'chase'),
         announcement: factText(cue),
-      });
+      }).run(track);
     },
     MusicAvailabilityChanged: ($, { revision, available }) => {
       if ($.model.musicRevision !== revision) return $.model;
@@ -149,7 +154,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
     const factButton = (figurine: typeof Figurine.Type, label: string) =>
       h.button
         .class('glass-control fact')
-        .on('click', Message.Picked({ figurine }))
+        .on('click', Message.Picked({ figurine, source: 'control_panel' }))
         .children(label);
 
     return h.main(
@@ -161,7 +166,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         })
         .on('loaded', Message.Loaded())
         .on('failed', Message.Failed())
-        .on('picked', (detail) => Message.Picked(detail))
+        .on('picked', ({ figurine }) => Message.Picked({ figurine, source: 'figurine' }))
         .on('fact-cleared', (detail) => Message.FactCleared(detail)),
       model.status === 'failed' &&
         h.p.class('issue').children(model.cue ? factText(model.cue) : 'The 3D view couldn’t load.'),
