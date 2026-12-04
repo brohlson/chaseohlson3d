@@ -1,4 +1,5 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
+import { Query } from 'effect/ui';
 
 export const Track = Schema.Struct({
   title: Schema.String,
@@ -8,13 +9,27 @@ export const Track = Schema.Struct({
 });
 export type Track = typeof Track.Type;
 
-const decodeSpotifyResponse = Schema.decodeUnknownSync(
-  Schema.Struct({ recent: Schema.Array(Track) }),
-);
+const SpotifyResponse = Schema.fromJsonString(Schema.Struct({ recent: Schema.Array(Track) }));
+const decodeSpotifyResponse = Schema.decodeUnknownEffect(SpotifyResponse);
 
-export async function fetchRecentTracks(signal: AbortSignal) {
-  const response = await fetch('/api/spotify', { signal });
-  if (!response.ok) throw new Error('Spotify request failed');
-
-  return decodeSpotifyResponse(await response.json()).recent;
+export class RecentTracks extends Query.Service<RecentTracks>()('Spotify/RecentTracks', {
+  success: Schema.Array(Track),
+  error: Schema.Literals(['RequestFailed', 'InvalidResponse']),
+  staleTime: '1 minute',
+}) {
+  static readonly layer = this.toLayer(() =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetch('/api/spotify', { signal });
+        if (!response.ok) throw new Error('Spotify request failed');
+        return response.text();
+      },
+      catch: () => 'RequestFailed' as const,
+    }).pipe(
+      Effect.flatMap((body) =>
+        decodeSpotifyResponse(body).pipe(Effect.mapError(() => 'InvalidResponse' as const)),
+      ),
+      Effect.map(({ recent }) => recent),
+    ),
+  );
 }

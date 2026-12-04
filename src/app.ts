@@ -1,29 +1,27 @@
 import { Effect, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 import { CourtSettings, FactCue, Figurine, factText, isSongFact } from './facts.ts';
 import { MovePanel } from './controls/panel.ts';
-import { Music } from './spotify/music-panel.ts';
 
 const Model = Schema.Struct({
-  status: Schema.Literals(['loading', 'ready', 'failed']),
+  status: Schema.Literals(['idle', 'loading', 'ready', 'failed']),
   paused: Schema.Boolean,
   cue: Schema.NullOr(FactCue),
-  revision: Schema.Number,
-  musicRevision: Schema.NullOr(Schema.Number),
-  chaseFacts: Schema.Number,
-  beanFacts: Schema.Number,
+  revision: Schema.Natural,
+  musicRevision: Schema.NullOr(Schema.Natural),
+  chaseFacts: Schema.Natural,
+  beanFacts: Schema.Natural,
   announcement: Schema.String,
 });
 
-export const Message = UiSchema.TaggedEnum({
-  Opened: { reducedMotion: Schema.Boolean },
+const Message = UiSchema.TaggedEnum({
+  MotionPreferenceChanged: { reduced: Schema.Boolean },
   Loaded: {},
   Failed: {},
-  PausedForMotionPreference: {},
   ToggledPause: {},
   Picked: { figurine: Figurine },
-  FactCleared: { revision: Schema.Number },
+  FactCleared: { revision: Schema.Natural },
 });
 
 const LoadCourt = Command.make('LoadCourt', {}, () =>
@@ -35,6 +33,10 @@ const LoadCourt = Command.make('LoadCourt', {}, () =>
   ),
 );
 
+const Music = Component.lazy('Music', () =>
+  import('./spotify/music-panel.ts').then(({ Music }) => Music),
+);
+
 const Court = Html.customElement({
   tag: 'figurine-court',
   properties: { settings: CourtSettings },
@@ -42,13 +44,13 @@ const Court = Html.customElement({
     loaded: Schema.Null,
     failed: Schema.Null,
     picked: Schema.Struct({ figurine: Figurine }),
-    'fact-cleared': Schema.Struct({ revision: Schema.Number }),
+    'fact-cleared': Schema.Struct({ revision: Schema.Natural }),
   },
 });
 
 export const App = Html.component({ name: 'Playroom', model: Model, message: Message }).make({
   init: () => ({
-    status: 'loading',
+    status: 'idle',
     paused: true,
     cue: null,
     revision: 0,
@@ -58,11 +60,16 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
     announcement: '',
   }),
   update: {
-    Opened: ($, { reducedMotion }) => $.evolve({ paused: reducedMotion }).run(LoadCourt.make()),
+    MotionPreferenceChanged: ($, { reduced }) => {
+      if ($.model.status === 'idle') {
+        return $.evolve({ status: 'loading', paused: reduced }).run(LoadCourt.make());
+      }
+      return reduced && !$.model.paused
+        ? $.evolve({ paused: true, announcement: 'Movement is paused.' })
+        : $.model;
+    },
     Loaded: ($) => $.evolve({ status: 'ready' }),
     Failed: ($) => $.evolve({ status: 'failed', paused: true }),
-    PausedForMotionPreference: ($) =>
-      $.evolve({ paused: true, announcement: 'Movement is paused.' }),
     ToggledPause: ($) =>
       $.evolve({
         paused: !$.model.paused,
@@ -88,6 +95,11 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         ? $.evolve({ cue: null, announcement: 'The fact has broken apart.' })
         : $.model,
   },
+  subscriptions: () => [
+    HtmlSubscription.onMediaQuery('(prefers-reduced-motion: reduce)', (reduced) =>
+      Message.MotionPreferenceChanged({ reduced }),
+    ),
+  ],
   view: (h, model) => {
     const factButton = (figurine: typeof Figurine.Type, label: string) =>
       h.button
@@ -127,7 +139,22 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
             .on('click', Message.ToggledPause())
             .children(h.span.attr('aria-hidden', 'true').children(model.paused ? '▶' : 'Ⅱ')),
         ),
-      model.musicRevision !== null && Music(h, { key: String(model.musicRevision) }),
+      model.musicRevision !== null &&
+        Music(h, {
+          key: String(model.musicRevision),
+          fallback: (result) =>
+            h.aside
+              .class('tray music-tray')
+              .attr('aria-label', 'Spotify controls')
+              .children(
+                h.p
+                  .class('music-message')
+                  .attr('role', 'status')
+                  .children(
+                    result._tag === 'Failure' ? 'Couldn’t load Spotify' : 'Loading Spotify…',
+                  ),
+              ),
+        }),
       h.p.class('sr-only').attr('role', 'status').children(model.announcement),
     );
   },

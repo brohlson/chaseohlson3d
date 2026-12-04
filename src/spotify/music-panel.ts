@@ -1,36 +1,35 @@
 import { Effect, Random, Schema } from 'effect';
-import { Command, UiSchema } from 'effect/ui';
+import { AsyncResult } from 'effect/reactivity';
+import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import shuffleIcon from '../../assets/icons/shuffle.svg?url';
 import { MovePanel } from '../controls/panel.ts';
-import { fetchRecentTracks, Track } from './recent-tracks.ts';
+import { RecentTracks, type Track } from './recent-tracks.ts';
 
 const Model = Schema.Struct({
-  status: Schema.Literals(['loading', 'ready', 'empty', 'failed']),
-  tracks: Schema.Array(Track),
-  index: Schema.Number,
-  remaining: Schema.Array(Schema.Number),
+  playbackReady: Schema.Boolean,
+  selectedSong: Schema.NullOr(Schema.String),
+  played: Schema.Array(Schema.String),
 });
 
 const Message = UiSchema.TaggedEnum({
-  Loaded: { tracks: Schema.Array(Track) },
-  Failed: {},
+  PlaybackLoaded: {},
   Retried: {},
   Shuffle: {},
   Shuffled: { roll: Schema.Number },
 });
 
-const LoadTracks = Command.make('LoadTracks', {}, () =>
-  Effect.tryPromise(async (signal) => {
-    const tracks = await fetchRecentTracks(signal);
-    if (tracks.length) await import('./spotify-playback.ts');
-    return tracks;
-  }).pipe(
+const LoadPlayback = Command.make('LoadPlayback', {}, () =>
+  Effect.tryPromise(() => import('./spotify-playback.ts')).pipe(
     Effect.match({
-      onSuccess: (tracks) => Message.Loaded({ tracks }),
-      onFailure: () => Message.Failed(),
+      onSuccess: () => Message.PlaybackLoaded(),
+      onFailure: () => Component.noop,
     }),
   ),
+);
+
+const RefreshTracks = Command.make('RefreshTracks', {}, () =>
+  RecentTracks.invalidate({}).pipe(Effect.as(Component.noop)),
 );
 
 const ShuffleRecent = Command.make('ShuffleRecent', {}, () =>
@@ -42,38 +41,46 @@ const Playback = Html.customElement({
   properties: { songUrl: Schema.String },
 });
 
-export const Music = Html.component({ name: 'Music', model: Model, message: Message }).make({
+function currentTrack(tracks: readonly Track[], selectedSong: string | null) {
+  return tracks.find((track) => track.songUrl === selectedSong) ?? tracks[0];
+}
+
+const MusicPanel = Html.component({
+  name: 'Music',
+  model: Model,
+  message: Message,
+  queries: { history: { query: RecentTracks, args: () => ({}) } },
+}).make({
   init: ($) =>
-    $.set({ status: 'loading', tracks: [], index: 0, remaining: [] }).run(LoadTracks.make()),
+    $.set({ playbackReady: false, selectedSong: null, played: [] }).run(LoadPlayback.make()),
   update: {
-    Loaded: ($, { tracks }) =>
-      $.evolve({
-        status: tracks.length ? 'ready' : 'empty',
-        tracks,
-        index: 0,
-        remaining: tracks.map((_, index) => index).slice(1),
-      }),
-    Failed: ($) => $.evolve({ status: 'failed' }),
-    Retried: ($) => $.evolve({ status: 'loading' }).run(LoadTracks.make()),
-    Shuffle: ($) =>
-      $.model.tracks.length < 2 ? $.evolve({}) : $.evolve({}).run(ShuffleRecent.make()),
+    PlaybackLoaded: ($) => $.evolve({ playbackReady: true }),
+    Retried: ($) => $.evolve({}).run(RefreshTracks.make()),
+    Shuffle: ($) => $.evolve({}).run(ShuffleRecent.make()),
     Shuffled: ($, { roll }) => {
-      const { tracks, index, remaining } = $.model;
-      const round = remaining.length ? remaining : tracks.map((_, index) => index);
-      const choices = round.filter((candidate) => candidate !== index);
+      const tracks = AsyncResult.getOrElse($.queries.history, () => []);
+      const current = currentTrack(tracks, $.model.selectedSong);
+      const alternatives = tracks.filter((track) => track.songUrl !== current?.songUrl);
+      const unplayed = alternatives.filter((track) => !$.model.played.includes(track.songUrl));
+      const choices = unplayed.length ? unplayed : alternatives;
       const next = choices[Math.floor(roll * choices.length)];
-      if (next === undefined) return $.evolve({});
-      return $.evolve({ index: next, remaining: round.filter((candidate) => candidate !== next) });
+      if (!current || !next) return $.model;
+      return $.evolve({
+        selectedSong: next.songUrl,
+        played: [...(unplayed.length ? $.model.played : []), current.songUrl],
+      });
     },
   },
   view: (h, model) => {
-    const track = model.tracks[model.index];
-    const status =
-      model.status === 'loading'
-        ? 'Loading Spotify…'
-        : model.status === 'empty'
-          ? 'No recent Spotify tracks'
-          : 'Couldn’t load Spotify';
+    const history = h.queries.history;
+    const tracks = AsyncResult.getOrElse(history, () => []);
+    const track = currentTrack(tracks, model.selectedSong);
+    const loading = AsyncResult.isWaiting(history) || AsyncResult.isInitial(history);
+    const status = loading
+      ? 'Loading Spotify…'
+      : AsyncResult.isFailure(history)
+        ? 'Couldn’t load Spotify'
+        : 'No recent Spotify tracks';
 
     return h.aside
       .class('tray music-tray')
@@ -112,18 +119,20 @@ export const Music = Html.component({ name: 'Music', model: Model, message: Mess
               .attr('title', 'Open in Spotify')
               .attr('aria-label', 'Open in Spotify')
               .children(h.span.class('spotify-mark').attr('aria-hidden', 'true')),
-          track && Playback(h).songUrl(track.songUrl),
+          track && model.playbackReady && Playback(h).songUrl(track.songUrl),
           track &&
             h.button
               .class('glass-control icon-button shuffle')
               .attr('aria-label', 'Shuffle recent tracks')
-              .disabled(model.tracks.length < 2)
+              .disabled(tracks.length < 2)
               .on('click', Message.Shuffle())
               .children(h.img.attr('src', shuffleIcon).attr('alt', '')),
           !track &&
-            model.status !== 'loading' &&
+            !loading &&
             h.button.class('glass-control retry').on('click', Message.Retried()).children('Retry'),
         ),
       );
   },
 });
+
+export const Music = Component.provide(MusicPanel, RecentTracks.layer);

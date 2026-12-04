@@ -13,6 +13,12 @@ Edit the fact text in `src/facts.ts`.
 
 Run `npm run fmt` to format and `npm run lint` to lint. `npm run check` checks formatting, lint, and TypeScript.
 
+## Effect UI in this app
+
+Follow a fact button from a schema-backed message in `src/app.ts` to a setting on the Three.js custom element. The scene owns its per-frame physics and emits a typed event when it clears a fact. The cue revision lets the component ignore an event for a sentence that has already been replaced.
+
+A browser subscription starts the scene and reacts to reduced-motion preferences. Element mounts own the lifetime of the drag listeners. Selecting the Spotify fact loads a separate component, where a Query owns fetching, caching, and validating the response while the component owns shuffle state.
+
 ## Spotify
 
 The music panel calls the app’s own `/api/spotify` endpoint. The endpoint gets the last 50 plays from Spotify and keeps the most recent occurrence of each track.

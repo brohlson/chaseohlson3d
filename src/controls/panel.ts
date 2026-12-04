@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { Mount } from 'effect/ui';
+import { Component, Mount } from 'effect/ui';
 
 const edge = 8;
 const arrowOffset: Record<string, readonly [number, number]> = {
@@ -113,5 +113,5 @@ export const MovePanel = Mount.make('MovePanel', {}, (node: HTMLElement) =>
   Effect.acquireRelease(
     Effect.sync(() => attachPanelMovement(node)),
     (dispose) => Effect.sync(dispose),
-  ).pipe(Effect.andThen(Effect.never)),
+  ).pipe(Effect.as(Component.noop)),
 );

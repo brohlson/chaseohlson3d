@@ -5,8 +5,8 @@ export type Figurine = typeof Figurine.Type;
 
 export const FactCue = Schema.Struct({
   figurine: Figurine,
-  index: Schema.Number,
-  revision: Schema.Number,
+  index: Schema.Natural,
+  revision: Schema.Natural,
 });
 export type FactCue = typeof FactCue.Type;
 
