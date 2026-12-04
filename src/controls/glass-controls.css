@@ -1,0 +1,70 @@
+.glass-control {
+  position: relative;
+  isolation: isolate;
+  background: var(--glass-control);
+  box-shadow: var(--glass-control-edge);
+  transition:
+    transform 170ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    box-shadow 170ms ease-out,
+    background-color 140ms ease-out;
+}
+
+.glass-control::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: '';
+  background: radial-gradient(
+    ellipse at var(--glass-x, 50%) var(--glass-y, 50%),
+    #fffffff2,
+    #ffffff61 40%,
+    transparent 75%
+  );
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+@media (hover: hover) {
+  .glass-control:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 1px #fff,
+      inset 0 -1px 1px #594d3f36,
+      0 3px 7px #403b3038;
+  }
+  .glass-control:not(:disabled):hover::before {
+    opacity: 1;
+  }
+}
+
+.glass-control:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--glass-control-focus);
+  outline-offset: 2px;
+}
+
+.glass-control:not(:disabled):active {
+  transform: translateY(1px) scale(0.95);
+  background-color: #b8bcd059;
+  box-shadow:
+    inset 0 2px 4px #4d4b5a40,
+    inset 0 -1px 1px #fffb,
+    0 1px 1px #403b3029;
+}
+
+.glass-control:not(:disabled):active::before {
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-control,
+  .glass-control::before {
+    transition: none;
+  }
+
+  .glass-control:not(:disabled):is(:hover, :active) {
+    transform: none;
+  }
+}

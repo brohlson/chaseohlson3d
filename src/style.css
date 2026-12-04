@@ -1,0 +1,75 @@
+@import './controls/panel.css';
+@import './controls/glass-controls.css';
+@import './spotify/music-panel.css';
+
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --playroom-font: Inter, system-ui, sans-serif;
+  color-scheme: light;
+  font-family: var(--playroom-font);
+  color: #242823;
+  background: #f3efe3;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+main {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 54% 37%, #fffbf1, #f3efe3 64%, #e9e4d6);
+}
+figurine-court {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+  display: block;
+}
+.static-home {
+  width: min(100%, 48rem);
+  height: auto;
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+.static-home img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 1rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.issue {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  color: #655f52;
+  font-size: 13px;
+}

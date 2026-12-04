@@ -1,0 +1,22 @@
+# chaseohlson3d
+
+A full-page playroom for Bean and Chase. Effect UI owns the controls and facts. Three.js renders the figurines, and the court runs the bounces and letter particles.
+
+Run `npm ci` and `npm run dev`. Use `npm run build` for the prerendered site or `npm run preview` to open that build locally. The Effect UI inspector is included in development.
+
+Edit the fact text in `src/facts.ts`.
+
+- `src/scene/` holds the Three.js court, figurine input, physics, and letter effects.
+- `src/controls/` holds the draggable panels and shared button styles.
+- `src/spotify/` holds the music panel, recent-track loading, and Spotify embed.
+- `assets/models/` holds the runtime GLB files. Run `npm run generate-models` to regenerate them from `scripts/models/`.
+
+Run `npm run fmt` to format and `npm run lint` to lint. `npm run check` checks formatting, lint, and TypeScript.
+
+## Spotify
+
+The music panel calls the app’s own `/api/spotify` endpoint. The endpoint gets the last 50 plays from Spotify and keeps the most recent occurrence of each track.
+
+For local development, copy `.env.example` to `.env.local` and fill in the Spotify client ID, client secret, and refresh token. Use a refresh token authorized with the `user-read-recently-played` scope. The same endpoint runs under both `npm run dev` and `npm run preview`.
+
+On Vercel, import the repository with the Vite preset and set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` as server-side environment variables. Add them to the Preview environment as well if preview deployments should load Spotify. The `/api/spotify` route is a Vercel Function and the frontend is served from `dist`.

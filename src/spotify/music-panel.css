@@ -1,0 +1,71 @@
+.music-tray {
+  display: block;
+  inset-block-start: max(14px, env(safe-area-inset-top, 0px));
+}
+.music-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.music-row.has-track {
+  display: grid;
+  grid-template-columns: max-content minmax(0, auto) repeat(3, var(--tray-icon-size));
+  min-inline-size: min(280px, calc(100vw - 30px));
+  column-gap: 3px;
+}
+.track-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-inline-end: 3px;
+}
+.track-art {
+  display: block;
+  width: 37px;
+  height: 37px;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  object-fit: contain;
+  background: var(--glass-control);
+  box-shadow: 0 1px 4px #403b3036;
+}
+.track-text {
+  display: grid;
+  min-width: 0;
+  max-width: min(40vw, 220px);
+  gap: 2px;
+}
+.track-title,
+.track-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.track-title {
+  color: #141414;
+  font: 600 13px/1.2 var(--playroom-font);
+}
+.track-artist {
+  color: #484746;
+  font: 500 11px/1.25 var(--playroom-font);
+}
+.spotify-mark {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  background: #262626;
+  mask: url('../../assets/icons/spotify-mark.svg') center / contain no-repeat;
+}
+.music-message {
+  margin: 0 8px;
+  font-size: 13px;
+}
+.music-tray .retry {
+  color: #303030;
+}
+.music-tray .shuffle img {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
