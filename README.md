@@ -26,3 +26,7 @@ The music panel calls the app’s own `/api/spotify` endpoint. The endpoint gets
 For local development, copy `.env.example` to `.env.local` and fill in the Spotify client ID, client secret, and refresh token. Use a refresh token authorized with the `user-read-recently-played` scope. The same endpoint runs under both `npm run dev` and `npm run preview`.
 
 On Vercel, import the repository with the Vite preset and set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` as server-side environment variables. Add them to the Preview environment as well if preview deployments should load Spotify. The `/api/spotify` route is a Vercel Function and the frontend is served from `dist`.
+
+## Google Analytics
+
+Set `GOOGLE_ANALYTICS_ID` to the GA4 measurement ID before building the site. On Vercel, set it for Production and redeploy. Builds without a measurement ID omit the Google tag.
