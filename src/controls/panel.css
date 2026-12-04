@@ -104,22 +104,6 @@
   letter-spacing: -2px;
   padding-right: 2px;
 }
-@media (max-width: 465px) {
-  .tray {
-    --tray-icon-size: 36px;
-    gap: 2px;
-    padding: 4px;
-  }
-  .tray button {
-    padding-inline: 8px;
-    min-height: 36px;
-    font-size: 11px;
-  }
-  .tray .fact {
-    padding-inline: 9px;
-  }
-}
-
 .facts-tray {
   inset-block-end: max(14px, env(safe-area-inset-bottom, 0px));
 }
