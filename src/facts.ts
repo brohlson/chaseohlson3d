@@ -26,6 +26,7 @@ const facts = {
     'Bean hates the rain',
     'Bean is quite chonky',
     'Bean is my best friend',
+    'I love her',
   ],
   chase: [
     'I’m Chase Ohlson',
