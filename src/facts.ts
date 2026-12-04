@@ -38,6 +38,8 @@ const facts = {
   ],
 } satisfies Record<Figurine, ReadonlyArray<string>>;
 
+export const firstSongFactIndex = facts.chase.indexOf(latestSongFact);
+
 export function factText(cue: FactCue) {
   const entries = facts[cue.figurine];
   return entries[cue.index % entries.length] ?? entries[0];

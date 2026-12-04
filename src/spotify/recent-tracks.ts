@@ -13,29 +13,30 @@ const SpotifyResponse = Schema.fromJsonString(Schema.Struct({ recent: Schema.Arr
 const decodeSpotifyResponse = Schema.decodeUnknownEffect(SpotifyResponse);
 
 export class RecentTracks extends Query.Service<RecentTracks>()('Spotify/RecentTracks', {
-  args: { revision: Schema.Natural },
+  args: { index: Schema.Natural },
   success: Schema.Array(Track),
-  error: Schema.Literals(['RequestFailed', 'InvalidResponse']),
-  staleTime: 0,
-  idleTimeToLive: 0,
+  staleTime: '1 minute',
+  idleTimeToLive: '1 minute',
 }) {
   static readonly layer = this.toLayer(() =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const response = await fetch('/api/spotify', { cache: 'no-store', signal });
-        if (!response.ok) throw new Error('Spotify request failed');
-        return response.text();
-      },
-      catch: () => 'RequestFailed' as const,
+    Effect.tryPromise(async (signal) => {
+      const response = await fetch('/api/spotify', { cache: 'no-store', signal });
+      if (!response.ok) throw new Error('Spotify request failed');
+      return response.text();
     }).pipe(
-      Effect.flatMap((body) =>
-        decodeSpotifyResponse(body).pipe(Effect.mapError(() => 'InvalidResponse' as const)),
-      ),
+      Effect.flatMap(decodeSpotifyResponse),
       Effect.map(({ recent }) => recent),
-      Effect.timeoutOrElse({
-        duration: '5 seconds',
-        orElse: () => Effect.fail('RequestFailed' as const),
-      }),
+      Effect.tap(([track]) =>
+        Effect.sync(() => {
+          if (track?.albumImageUrl && typeof Image !== 'undefined') {
+            const artwork = new Image();
+            artwork.src = track.albumImageUrl;
+          }
+        }),
+      ),
+      Effect.timeout('5 seconds'),
+      // A failed preload should skip the music fact just like an empty history.
+      Effect.orElseSucceed(() => []),
     ),
   );
 }

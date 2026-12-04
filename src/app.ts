@@ -1,17 +1,25 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { FactSource, TrackInteraction } from './analytics.ts';
-import { CourtSettings, FactCue, Figurine, factText, isSongFact } from './facts.ts';
+import {
+  CourtSettings,
+  FactCue,
+  Figurine,
+  factText,
+  firstSongFactIndex,
+  isSongFact,
+} from './facts.ts';
 import { MovePanel } from './controls/panel.ts';
+import { RecentTracks } from './spotify/recent-tracks.ts';
 
 const Model = Schema.Struct({
   status: Schema.Literals(['idle', 'loading', 'ready', 'failed']),
   paused: Schema.Boolean,
   cue: Schema.NullOr(FactCue),
   revision: Schema.Natural,
-  musicRevision: Schema.NullOr(Schema.Natural),
-  pendingMusic: Schema.NullOr(FactCue),
+  musicCue: Schema.NullOr(FactCue),
+  pendingMusic: Schema.Boolean,
   chaseFacts: Schema.Natural,
   beanFacts: Schema.Natural,
   announcement: Schema.String,
@@ -43,9 +51,27 @@ const ReportMusicUnavailable = Mount.make(
     Effect.succeed(Message.MusicAvailabilityChanged({ revision, available: false })),
 );
 
-const Music = Component.lazy('Music', () =>
-  import('./spotify/music-panel.ts').then(({ Music }) => Music),
-);
+const loadMusic = () => import('./spotify/music-panel.ts').then(({ Music }) => Music);
+const Music = Component.lazy('Music', loadMusic);
+
+class PreloadMusic extends Command.Service<PreloadMusic>()('PreloadMusic', {
+  args: { index: Schema.Natural },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fetchTracks = yield* RecentTracks;
+      return ({ index }) =>
+        RecentTracks.prefetch({ index }).pipe(
+          Effect.provideService(RecentTracks, fetchTracks),
+          Effect.andThen(
+            Effect.tryPromise(() =>
+              Promise.all([loadMusic(), import('./spotify/spotify-playback.ts')]),
+            ).pipe(Effect.ignore),
+          ),
+        );
+    }),
+  );
+}
 
 const Court = Html.customElement({
   tag: 'figurine-court',
@@ -58,14 +84,14 @@ const Court = Html.customElement({
   },
 });
 
-export const App = Html.component({ name: 'Playroom', model: Model, message: Message }).make({
+const Playroom = Html.component({ name: 'Playroom', model: Model, message: Message }).make({
   init: () => ({
     status: 'idle',
     paused: true,
     cue: null,
     revision: 0,
-    musicRevision: null,
-    pendingMusic: null,
+    musicCue: null,
+    pendingMusic: false,
     chaseFacts: 0,
     beanFacts: 0,
     announcement: '',
@@ -73,7 +99,10 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
   update: {
     MotionPreferenceChanged: ($, { reduced }) => {
       if ($.model.status === 'idle') {
-        return $.evolve({ status: 'loading', paused: reduced }).run(LoadCourt.make());
+        return $.evolve({ status: 'loading', paused: reduced }).run(
+          LoadCourt.make(),
+          PreloadMusic.make({ index: firstSongFactIndex }),
+        );
       }
       return reduced && !$.model.paused
         ? $.evolve({ paused: true, announcement: 'Movement is paused.' })
@@ -100,30 +129,32 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         return $.evolve({
           revision: cue.revision,
           chaseFacts: $.model.chaseFacts + 1,
-          musicRevision: cue.revision,
-          pendingMusic: cue,
+          musicCue: cue,
+          pendingMusic: true,
         }).run(track);
       }
-      return $.evolve({
+      const update = $.evolve({
         cue,
         revision: cue.revision,
-        musicRevision: $.model.pendingMusic ? null : $.model.musicRevision,
-        pendingMusic: null,
+        musicCue: $.model.pendingMusic ? null : $.model.musicCue,
+        pendingMusic: false,
         beanFacts: $.model.beanFacts + Number(figurine === 'bean'),
         chaseFacts: $.model.chaseFacts + Number(figurine === 'chase'),
         announcement: factText(cue),
       }).run(track);
+      const next = { ...cue, index: cue.index + 1 };
+      return isSongFact(next) ? update.run(PreloadMusic.make({ index: next.index })) : update;
     },
     MusicAvailabilityChanged: ($, { revision, available }) => {
-      if ($.model.musicRevision !== revision) return $.model;
-      const pending = $.model.pendingMusic;
+      const { musicCue, pendingMusic } = $.model;
+      if (musicCue?.revision !== revision) return $.model;
       if (available) {
-        return pending
-          ? $.evolve({ cue: pending, pendingMusic: null, announcement: factText(pending) })
+        return pendingMusic
+          ? $.evolve({ cue: musicCue, pendingMusic: false, announcement: factText(musicCue) })
           : $.model;
       }
-      if (!pending && $.model.cue?.revision !== revision) {
-        return $.evolve({ musicRevision: null });
+      if (!pendingMusic && $.model.cue?.revision !== revision) {
+        return $.evolve({ musicCue: null });
       }
       const cue = {
         figurine: 'chase' as const,
@@ -134,8 +165,8 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
         cue,
         revision: cue.revision,
         chaseFacts: cue.index + 1,
-        pendingMusic: null,
-        musicRevision: null,
+        pendingMusic: false,
+        musicCue: null,
         announcement: factText(cue),
       });
     },
@@ -150,7 +181,7 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
     ),
   ],
   view: (h, model) => {
-    const { musicRevision } = model;
+    const { musicCue } = model;
     const factButton = (figurine: typeof Figurine.Type, label: string) =>
       h.button
         .class('glass-control fact')
@@ -189,22 +220,27 @@ export const App = Html.component({ name: 'Playroom', model: Model, message: Mes
             .on('click', Message.ToggledPause())
             .children(h.span.attr('aria-hidden', 'true').children(model.paused ? '▶' : 'Ⅱ')),
         ),
-      musicRevision !== null &&
+      musicCue !== null &&
         Music(h, {
-          key: String(musicRevision),
-          props: { revision: musicRevision },
+          key: String(musicCue.revision),
+          props: { factIndex: musicCue.index },
           fallback: (result) =>
             result._tag === 'Failure'
               ? h.span
                   .attr('hidden', '')
-                  .onMount(ReportMusicUnavailable({ revision: musicRevision }))
+                  .onMount(ReportMusicUnavailable({ revision: musicCue.revision }))
               : h.text(''),
           onEmit: {
             AvailabilityChanged: ({ available }) =>
-              Message.MusicAvailabilityChanged({ revision: musicRevision, available }),
+              Message.MusicAvailabilityChanged({ revision: musicCue.revision, available }),
           },
         }),
       h.p.class('sr-only').attr('role', 'status').children(model.announcement),
     );
   },
 });
+
+export const App = Component.provide(
+  Playroom,
+  PreloadMusic.layer.pipe(Layer.provideMerge(RecentTracks.layer)),
+);

@@ -50,16 +50,16 @@ function currentTrack(tracks: readonly Track[], selectedSong: string | null) {
   return tracks.find((track) => track.songUrl === selectedSong) ?? tracks[0];
 }
 
-const MusicPanel = Html.component({
+export const Music = Html.component({
   name: 'Music',
-  props: Schema.Struct({ revision: Schema.Natural }),
+  props: Schema.Struct({ factIndex: Schema.Natural }),
   model: Model,
   message: Message,
   events: Events,
   queries: {
     history: {
       query: RecentTracks,
-      args: ({ props }) => ({ revision: props.revision }),
+      args: ({ props }) => ({ index: props.factIndex }),
       onChange: (history) => {
         if (AsyncResult.isWaiting(history) || AsyncResult.isInitial(history)) return;
         return Message.HistorySettled({
@@ -144,5 +144,3 @@ const MusicPanel = Html.component({
       );
   },
 });
-
-export const Music = Component.provide(MusicPanel, RecentTracks.layer);
