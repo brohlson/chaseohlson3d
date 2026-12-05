@@ -32,7 +32,6 @@ const facts = {
     'I’m Chase Ohlson',
     'I like to build things',
     "I'm from San Diego",
-    'I love vintage watches',
     latestSongFact,
     "Hope you're having a nice day",
   ],
